@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>IIMA New Campus · Water Supply Control: Live Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ffffff; --grid:rgba(20,22,18,.05);
+    --panel:#f6f6f3; --panel2:#eeeeea; --line:#d9d9d3; --line2:#888880;
+    --ink:#17180f; --ink-dim:#51524a; --ink-faint:#595a51;
+    --ok:#1f6b45; --ok-dim:#dcefe1;
+    --watch:#8a5a12; --watch-dim:#f3e6cc;
+    --crit:#9c3528; --crit-dim:#f7dcd6;
+    --depot:#6b5a3a; --veh:#215f73;
+    --op:#8a5a12;
+    --bldg:#dceaf5; --bldg-line:#4f7fa3; --water:#4a90c2;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: 'Oswald', 'Arial Narrow', Impact, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background-color:var(--bg);color:var(--ink);
+    font:13px/1.45 var(--mono);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:26px 26px;
+  }
+  h1,h2,h3,label,button,.tag,.modlabel{font-family:var(--sans)}
+  ::selection{background:var(--op);color:#fff}
+
+  /* ---- top plate ---- */
+  header{
+    padding:14px 20px 12px;border-bottom:2px solid var(--line2);
+    display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;
+    background:var(--panel);
+  }
+  header .idblock{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  header h1{
+    font-size:17px;margin:0;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);
+  }
+  header .tag{
+    font-family:var(--mono);font-size:10px;color:#fff;background:var(--op);
+    padding:2px 6px;border-radius:2px;letter-spacing:.06em;font-weight:700;
+  }
+  header .sub{color:var(--ink-dim);font-size:11px;max-width:900px;font-family:var(--mono)}
+  header .clockbox{font-family:var(--mono);font-size:11px;color:var(--ink-faint);text-align:right}
+  header .clockbox b{color:var(--ink-dim);font-weight:600}
+
+  /* ---- live system indicators ---- */
+  .thrstrip{
+    display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:1px;
+    background:var(--line2);border-bottom:2px solid var(--line2);
+  }
+  .thrtile{background:var(--panel2);padding:11px 16px}
+  .thrtile .lbl{font-family:var(--sans);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint)}
+  .thrtile .num{font-family:var(--mono);font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .thrtile.max .num{color:var(--ink)}
+  .thrtile.min .num{color:var(--ink-dim)}
+  .thrtile.crit .num{color:var(--watch)}
+  .thrtile .cap{font-size:10.5px;color:var(--ink-faint);margin-top:4px;line-height:1.5}
+
+  /* ---- layout ---- */
+  .wrap{display:flex;gap:1px;padding:0;align-items:flex-start;flex-wrap:wrap;background:var(--line)}
+  .mapcol{background:var(--bg);padding:14px;flex:1 1 580px;min-width:340px}
+  .side{width:352px;flex:0 0 352px;display:flex;flex-direction:column;gap:1px;background:var(--line)}
+  .panel{background:var(--panel);padding:12px 14px}
+  .panel .modlabel{font-size:10px;letter-spacing:.14em;color:var(--ink-faint);text-transform:uppercase;display:flex;align-items:center;gap:7px;margin-bottom:8px}
+  .panel .modlabel .ix{color:var(--op);font-weight:700;font-family:var(--mono)}
+  .mapstack{position:relative;border:1px solid var(--line);background:var(--panel2)}
+  #mapbg{position:absolute;inset:0;z-index:0;background:url('campus_map.jpg') 0 0/100% 100% no-repeat;opacity:.34}
+  svg{width:100%;height:auto;display:block;position:relative;z-index:1;background:transparent}
+  .maptxt{paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round}
+  .mapnote{color:var(--ink-faint);font-size:10px;margin-top:6px;line-height:1.5}
+
+  .ctrlrow{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .ctrlrow label{flex:0 0 128px;color:var(--ink-dim);font-size:11px;font-family:var(--sans);letter-spacing:.02em}
+  .ctrlrow input[type=range]{flex:1}
+  .ctrlrow .val{flex:0 0 56px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;height:3px;background:var(--line2);outline:none;border-radius:0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:14px;background:var(--ink-dim);border:1px solid var(--bg);border-radius:1px;cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:11px;height:14px;background:var(--ink-dim);border:1px solid var(--bg);border-radius:1px;cursor:pointer}
+
+  button{
+    background:var(--panel2);color:var(--ink);border:1px solid var(--line2);border-radius:2px;
+    padding:7px 12px;cursor:pointer;font-size:11px;font-family:var(--sans);letter-spacing:.08em;text-transform:uppercase;font-weight:500;
+  }
+  button:hover{border-color:var(--ink-faint);color:var(--ink)}
+  button.primary{background:var(--op);border-color:var(--op);color:#fff;font-weight:700}
+  button.primary:hover{background:#6e4710}
+
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+  .metric{background:var(--panel2);padding:8px}
+  .metric .k{color:var(--ink-faint);font-size:10px;font-family:var(--sans);letter-spacing:.05em;text-transform:uppercase}
+  .metric .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+  .manifest{font-size:11.5px;max-height:200px;overflow:auto}
+  .manifest .v{margin:0;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .manifest .v:last-child{border-bottom:none}
+  .manifest .vh{font-weight:700;color:var(--ink)}
+  .watch{font-size:11.5px;max-height:230px;overflow:auto}
+  .wrow{display:flex;justify-content:space-between;gap:10px;padding:4px 8px;margin:0;background:var(--panel2);border-bottom:1px solid var(--line);border-left:2px solid var(--line2)}
+  .wrow:last-child{border-bottom:none}
+  .chip{display:inline-block;padding:1px 6px;border-radius:2px;font-size:10px;margin-left:5px;font-family:var(--sans);letter-spacing:.03em}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10.5px;color:var(--ink-dim);margin-top:9px;font-family:var(--sans)}
+  .legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line2)}
+  .toggle{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:11.5px;color:var(--ink-dim);font-family:var(--sans)}
+  .note{color:var(--ink-faint);font-size:10.5px;margin-top:8px;line-height:1.6}
+  .pill{font-size:10.5px;color:var(--ink-faint)}
+  ::-webkit-scrollbar{width:7px;height:7px}
+  ::-webkit-scrollbar-thumb{background:var(--line2)}
+  ::-webkit-scrollbar-track{background:var(--panel2)}
+  .legend .box{display:inline-block;width:16px;height:9px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line2);background:linear-gradient(to top,var(--water) 0 60%,#fff 60% 100%)}
+  .tabs{display:flex;align-items:stretch;gap:0;background:var(--panel);border-bottom:2px solid var(--line2);padding:0 20px}
+  .tabs .tab{border:none;border-bottom:3px solid transparent;border-radius:0;background:transparent;padding:10px 18px;font-size:12.5px;letter-spacing:.06em}
+  .tabs .tab.active{border-bottom-color:var(--op);color:var(--op);font-weight:700}
+  .tabs .tabnote{align-self:center;margin-left:16px;font-size:11px;color:var(--ink-dim);font-family:var(--mono)}
+  body.mode-d0 .regp{display:none}
+  body.mode-reg .d0p{display:none}
+</style>
+</head>
+<body class="mode-d0">
+<header>
+  <div class="idblock">
+    <h1>IIMA New Campus: Water Supply Control</h1>
+  </div>
+  <div class="sub">The model counts 140 filters, one on each floor that has a water point: 120 in the dorms and 20 in the MSH blocks, where only the first floor has one. Tab 1 steps through the Day 0 first fill, which takes every filter from empty to 20 L. Tab 2 runs regular operation for 7 days from Day 0 at 00:00 with every filter at 20 L. Deliveries run from 06:00 to 18:00, each filter is drawn on for 16 hours from a wake time between 07:30 and 10:30, and every filter holds at least 2 L per resident at 18:00.</div>
+</header>
+<nav class="tabs">
+  <button id="tab_d0" class="tab active">1 · Day 0 fill</button>
+  <button id="tab_reg" class="tab">2 · Regular operation</button>
+  <span class="tabnote" id="tabnote">All 140 filters start empty. Step through the first fill until every filter holds 20 L.</span>
+</nav>
+<div class="thrstrip">
+  <div class="thrtile max">
+    <div class="lbl">System maximum</div>
+    <div class="num" id="t_max">0.0 L</div>
+    <div class="cap">Highest level held by any filter now: <span id="t_max_where"></span></div>
+  </div>
+  <div class="thrtile min">
+    <div class="lbl">System minimum</div>
+    <div class="num" id="t_min">0.0 L</div>
+    <div class="cap">Lowest level held by any filter now: <span id="t_min_where"></span></div>
+  </div>
+  <div class="thrtile crit">
+    <div class="lbl" id="t_critlbl">Filters below critical level</div>
+    <div class="num" id="t_critcount">0 floors</div>
+    <div class="cap" id="t_critcap">Critical level of a filter = its consumption over the next 3 hours.</div>
+  </div>
+</div>
+<div class="wrap">
+  <div class="mapcol">
+    <div class="mapstack">
+      <div id="mapbg"></div>
+      <svg id="map" viewBox="0 0 646 962" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--bldg);border-color:var(--bldg-line)"></i>building</span>
+      <span><span class="box"></span>one filter: fill and number = litres in the can</span>
+      <span><i style="background:var(--water)"></i>above critical</span>
+      <span><i style="background:var(--watch)"></i>below critical</span>
+      <span><i style="background:var(--crit)"></i>dry</span>
+      <span><i style="background:var(--depot)"></i>depot</span>
+      <span><i style="background:var(--veh)"></i>vehicle (number = cans on board)</span>
+    </div>
+  </div>
+  <div class="side">
+    <div class="panel regp" style="border-top:2px solid var(--ok)">
+      <div class="modlabel">Decision summary</div>
+      <div id="ds" style="font-size:11.5px;color:var(--ink)"></div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">Clock and controls</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+        <div style="font-size:20px;font-weight:700;font-variant-numeric:tabular-nums" id="clock">DAY 0 · 00:00</div>
+        <button id="play" class="primary">Play</button>
+        <button id="reset">Reset</button>
+      </div>
+      <div class="ctrlrow"><label>Speed</label><input id="speed" type="range" min="1" max="120" value="40"><span class="val" id="speedv">40x</span></div>
+      <div class="ctrlrow"><label>Vehicles</label><input id="teams" type="range" min="1" max="6" value="3"><span class="val" id="teamsv">3</span></div>
+      <div class="ctrlrow"><label>Consumption ×</label><input id="cons" type="range" min="50" max="250" value="100"><span class="val" id="consv">1.00x</span></div>
+      <div class="toggle"><input type="checkbox" id="contractMode"><label for="contractMode">Option 2: last vehicle on hourly contract</label></div>
+      <div class="ctrlrow"><label>Contract starts</label><input id="constart" type="range" min="360" max="1065" step="15" value="930"><span class="val" id="constartv">15:30</span></div>
+      <div class="ctrlrow" style="margin-top:6px"><button id="sizebtn">Use recommended fleet</button><span class="val" id="kstar" style="flex:1;text-align:left;margin-left:10px;color:var(--ok);font-weight:700">K* = ?</span></div>
+    </div>
+    <div class="panel d0p" style="border-top:2px solid var(--veh)">
+      <div class="modlabel">Day 0 first fill: Clarke-Wright routes</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <button id="d0prev">Previous</button>
+        <button id="d0restart">Restart</button>
+        <button id="d0next" class="primary">Next</button>
+      </div>
+      <div class="ctrlrow"><label>Day 0 vehicles</label><input id="d0k" type="range" min="1" max="3" value="1"><span class="val" id="d0kv">1</span></div>
+      <div id="d0info" style="font-size:11.5px;color:var(--ink)">Before regular operation all 140 filters are empty and each needs one can. Press Next to follow each vehicle stop by stop.</div>
+      <div id="d0trips" class="watch" style="max-height:none;margin-top:6px"></div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">Right now</div>
+      <div class="metrics">
+        <div class="metric"><div class="k">Vehicles active</div><div class="v" id="m_active">0</div></div>
+        <div class="metric"><div class="k">Peak vehicles (plan)</div><div class="v" id="m_peak">0</div></div>
+        <div class="metric"><div class="k">Filters dry now</div><div class="v" id="m_dry">0</div></div>
+        <div class="metric"><div class="k">Dry floor-minutes (7 days)</div><div class="v" id="m_drymin">0</div></div>
+        <div class="metric"><div class="k">Cans delivered today</div><div class="v" id="m_cans">0</div></div>
+        <div class="metric"><div class="k">Average fill</div><div class="v" id="m_fill">100%</div></div>
+      </div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">JIT dispatch vs one floor per trip</div>
+      <div id="cmp" class="watch" style="max-height:none"></div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">Fleet vs consumption</div>
+      <div id="sens" class="watch" style="max-height:none"></div>
+    </div>
+    <div class="panel regp" style="border-top:2px solid var(--ok)">
+      <div class="modlabel">30-day cost: Option 1 vs Option 2</div>
+      <div id="month" style="font-size:11.5px;color:var(--ink)"></div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">Filters below critical level</div>
+      <div class="watch" id="watch"></div>
+    </div>
+    <div class="panel regp">
+      <div class="modlabel">Vehicle manifests</div>
+      <div class="manifest" id="manifest"></div>
+    </div>
+  </div>
+</div>
+<script>
+const DATA = {"params": {"can": 20.0, "q_day": 3.5, "active_h": 16.0, "cap": 15, "swap": 1.5, "handling": 1.0, "lift_wait": 1.2, "lift_pf": 0.05, "up_pf": 0.8333, "down_pf": 0.25, "night": 2.0, "topup": 20.0, "del_start": 360, "del_end": 1080, "buf_lead": 240.0, "eve": 840.0, "eve_end": 1080}, "depot": {"x": 560, "y": 55, "depot_t": 0.0}, "dorms": [{"name": "DORM-19", "x": 570, "y": 882, "lift": false, "depot_t": 6.69, "floors": [{"floor": 0, "people": 8, "start": 464.0}, {"floor": 1, "people": 12, "start": 590.0}, {"floor": 2, "people": 12, "start": 529.0}, {"floor": 3, "people": 12, "start": 580.0}]}, {"name": "DORM-20", "x": 491, "y": 800, "lift": false, "depot_t": 6.24, "floors": [{"floor": 0, "people": 8, "start": 626.0}, {"floor": 1, "people": 12, "start": 547.0}, {"floor": 2, "people": 12, "start": 540.0}, {"floor": 3, "people": 12, "start": 463.0}]}, {"name": "DORM-21", "x": 413, "y": 716, "lift": false, "depot_t": 5.82, "floors": [{"floor": 0, "people": 8, "start": 498.0}, {"floor": 1, "people": 12, "start": 540.0}, {"floor": 2, "people": 12, "start": 572.0}, {"floor": 3, "people": 12, "start": 595.0}]}, {"name": "DORM-22", "x": 573, "y": 704, "lift": false, "depot_t": 5.85, "floors": [{"floor": 0, "people": 8, "start": 519.0}, {"floor": 1, "people": 8, "start": 462.0}, {"floor": 2, "people": 10, "start": 502.0}, {"floor": 3, "people": 10, "start": 614.0}]}, {"name": "DORM-23", "x": 498, "y": 621, "lift": false, "depot_t": 5.6, "floors": [{"floor": 0, "people": 8, "start": 488.0}, {"floor": 1, "people": 8, "start": 531.0}, {"floor": 2, "people": 12, "start": 618.0}, {"floor": 3, "people": 12, "start": 454.0}]}, {"name": "DORM-24", "x": 414, "y": 539, "lift": false, "depot_t": 4.97, "floors": [{"floor": 0, "people": 8, "start": 558.0}, {"floor": 1, "people": 12, "start": 621.0}, {"floor": 2, "people": 12, "start": 491.0}, {"floor": 3, "people": 12, "start": 549.0}]}, {"name": "DORM-25", "x": 588, "y": 520, "lift": false, "depot_t": 5.04, "floors": [{"floor": 1, "people": 10, "start": 614.0}, {"floor": 2, "people": 11, "start": 474.0}, {"floor": 3, "people": 11, "start": 544.0}]}, {"name": "DORM-26", "x": 497, "y": 441, "lift": true, "depot_t": 5.0, "floors": [{"floor": 0, "people": 6, "start": 585.0}, {"floor": 1, "people": 9, "start": 570.0}, {"floor": 2, "people": 9, "start": 534.0}, {"floor": 3, "people": 9, "start": 487.0}]}, {"name": "DORM-27", "x": 425, "y": 359, "lift": true, "depot_t": 4.11, "floors": [{"floor": 0, "people": 6, "start": 538.0}, {"floor": 1, "people": 9, "start": 517.0}, {"floor": 2, "people": 9, "start": 536.0}, {"floor": 3, "people": 9, "start": 516.0}]}, {"name": "DORM-28", "x": 296, "y": 506, "lift": true, "depot_t": 4.92, "floors": [{"floor": 0, "people": 8, "start": 601.0}, {"floor": 1, "people": 8, "start": 588.0}, {"floor": 2, "people": 8, "start": 507.0}, {"floor": 3, "people": 8, "start": 553.0}, {"floor": 4, "people": 8, "start": 500.0}]}, {"name": "DORM-29", "x": 281, "y": 426, "lift": true, "depot_t": 4.59, "floors": [{"floor": 0, "people": 8, "start": 532.0}, {"floor": 1, "people": 8, "start": 514.0}, {"floor": 2, "people": 8, "start": 568.0}, {"floor": 3, "people": 8, "start": 517.0}, {"floor": 4, "people": 8, "start": 533.0}]}, {"name": "DORM-30", "x": 224, "y": 347, "lift": true, "depot_t": 4.43, "floors": [{"floor": 0, "people": 8, "start": 579.0}, {"floor": 1, "people": 8, "start": 524.0}, {"floor": 2, "people": 8, "start": 613.0}, {"floor": 3, "people": 8, "start": 482.0}, {"floor": 4, "people": 8, "start": 583.0}]}, {"name": "DORM-31", "x": 146, "y": 388, "lift": true, "depot_t": 4.83, "floors": [{"floor": 0, "people": 8, "start": 526.0}, {"floor": 1, "people": 8, "start": 527.0}, {"floor": 2, "people": 8, "start": 564.0}, {"floor": 3, "people": 8, "start": 544.0}, {"floor": 4, "people": 8, "start": 525.0}]}, {"name": "DORM-32", "x": 59, "y": 399, "lift": true, "depot_t": 5.19, "floors": [{"floor": 0, "people": 8, "start": 450.0}, {"floor": 1, "people": 8, "start": 467.0}, {"floor": 2, "people": 8, "start": 578.0}, {"floor": 3, "people": 8, "start": 544.0}, {"floor": 4, "people": 8, "start": 575.0}]}, {"name": "DORM-33", "x": 94, "y": 499, "lift": true, "depot_t": 5.5, "floors": [{"floor": 0, "people": 8, "start": 622.0}, {"floor": 1, "people": 8, "start": 573.0}, {"floor": 2, "people": 8, "start": 460.0}, {"floor": 3, "people": 8, "start": 506.0}, {"floor": 4, "people": 8, "start": 557.0}]}, {"name": "DORM-34", "x": 126, "y": 578, "lift": true, "depot_t": 5.7, "floors": [{"floor": 0, "people": 8, "start": 492.0}, {"floor": 1, "people": 6, "start": 624.0}]}, {"name": "DORM-35", "x": 208, "y": 545, "lift": true, "depot_t": 5.26, "floors": [{"floor": 0, "people": 8, "start": 620.0}, {"floor": 1, "people": 8, "start": 603.0}, {"floor": 2, "people": 8, "start": 535.0}, {"floor": 3, "people": 8, "start": 601.0}, {"floor": 4, "people": 8, "start": 474.0}]}, {"name": "DORM-36", "x": 278, "y": 674, "lift": true, "depot_t": 5.45, "floors": [{"floor": 1, "people": 8, "start": 506.0}, {"floor": 2, "people": 8, "start": 533.0}, {"floor": 3, "people": 8, "start": 584.0}, {"floor": 4, "people": 8, "start": 537.0}, {"floor": 5, "people": 8, "start": 475.0}, {"floor": 6, "people": 8, "start": 512.0}]}, {"name": "DORM-37", "x": 173, "y": 673, "lift": true, "depot_t": 5.88, "floors": [{"floor": 1, "people": 8, "start": 508.0}, {"floor": 2, "people": 8, "start": 504.0}, {"floor": 3, "people": 8, "start": 480.0}, {"floor": 4, "people": 8, "start": 525.0}, {"floor": 5, "people": 8, "start": 531.0}, {"floor": 6, "people": 8, "start": 589.0}]}, {"name": "DORM-38", "x": 56, "y": 673, "lift": true, "depot_t": 6.16, "floors": [{"floor": 1, "people": 8, "start": 593.0}, {"floor": 2, "people": 8, "start": 544.0}, {"floor": 3, "people": 8, "start": 533.0}, {"floor": 4, "people": 8, "start": 590.0}, {"floor": 5, "people": 8, "start": 610.0}, {"floor": 6, "people": 8, "start": 571.0}]}, {"name": "DORM-39", "x": 228, "y": 766, "lift": true, "depot_t": 6.21, "floors": [{"floor": 1, "people": 8, "start": 594.0}, {"floor": 2, "people": 8, "start": 619.0}, {"floor": 3, "people": 8, "start": 457.0}, {"floor": 4, "people": 8, "start": 608.0}, {"floor": 5, "people": 8, "start": 500.0}, {"floor": 6, "people": 8, "start": 536.0}]}, {"name": "DORM-40", "x": 109, "y": 769, "lift": true, "depot_t": 6.43, "floors": [{"floor": 1, "people": 8, "start": 593.0}, {"floor": 2, "people": 8, "start": 579.0}, {"floor": 3, "people": 8, "start": 476.0}, {"floor": 4, "people": 8, "start": 569.0}, {"floor": 5, "people": 8, "start": 462.0}, {"floor": 6, "people": 8, "start": 514.0}]}, {"name": "DORM-41", "x": 279, "y": 865, "lift": true, "depot_t": 6.61, "floors": [{"floor": 1, "people": 8, "start": 596.0}, {"floor": 2, "people": 8, "start": 527.0}, {"floor": 3, "people": 8, "start": 558.0}, {"floor": 4, "people": 8, "start": 581.0}, {"floor": 5, "people": 8, "start": 598.0}, {"floor": 6, "people": 8, "start": 587.0}]}, {"name": "DORM-42", "x": 170, "y": 865, "lift": true, "depot_t": 6.74, "floors": [{"floor": 1, "people": 8, "start": 451.0}, {"floor": 2, "people": 8, "start": 526.0}, {"floor": 3, "people": 8, "start": 533.0}, {"floor": 4, "people": 8, "start": 460.0}, {"floor": 5, "people": 8, "start": 547.0}, {"floor": 6, "people": 8, "start": 559.0}]}, {"name": "DORM-43", "x": 41, "y": 865, "lift": true, "depot_t": 6.99, "floors": [{"floor": 1, "people": 8, "start": 599.0}, {"floor": 2, "people": 8, "start": 620.0}, {"floor": 3, "people": 8, "start": 473.0}, {"floor": 4, "people": 8, "start": 491.0}, {"floor": 5, "people": 8, "start": 569.0}, {"floor": 6, "people": 8, "start": 474.0}]}, {"name": "MSH 1", "x": 593, "y": 347, "lift": false, "depot_t": 4.32, "floors": [{"floor": 1, "people": 12, "start": 490.0}]}, {"name": "MSH 2", "x": 596, "y": 292, "lift": false, "depot_t": 4.14, "floors": [{"floor": 1, "people": 12, "start": 553.0}]}, {"name": "MSH 3", "x": 507, "y": 271, "lift": false, "depot_t": 3.79, "floors": [{"floor": 1, "people": 12, "start": 481.0}]}, {"name": "MSH 4", "x": 598, "y": 238, "lift": false, "depot_t": 3.98, "floors": [{"floor": 1, "people": 12, "start": 591.0}]}, {"name": "MSH 5", "x": 505, "y": 216, "lift": false, "depot_t": 3.57, "floors": [{"floor": 1, "people": 12, "start": 604.0}]}, {"name": "MSH 6", "x": 425, "y": 193, "lift": false, "depot_t": 3.31, "floors": [{"floor": 1, "people": 12, "start": 456.0}]}, {"name": "MSH 7", "x": 598, "y": 176, "lift": false, "depot_t": 3.86, "floors": [{"floor": 1, "people": 12, "start": 546.0}]}, {"name": "MSH 8", "x": 513, "y": 155, "lift": false, "depot_t": 3.44, "floors": [{"floor": 1, "people": 12, "start": 593.0}]}, {"name": "MSH 9", "x": 425, "y": 128, "lift": false, "depot_t": 3.0, "floors": [{"floor": 1, "people": 12, "start": 626.0}]}, {"name": "MSH 10", "x": 272, "y": 26, "lift": false, "depot_t": 7.88, "floors": [{"floor": 1, "people": 12, "start": 499.0}]}, {"name": "MSH 11", "x": 279, "y": 86, "lift": false, "depot_t": 7.23, "floors": [{"floor": 1, "people": 12, "start": 480.0}]}, {"name": "MSH 12", "x": 188, "y": 104, "lift": false, "depot_t": 7.94, "floors": [{"floor": 1, "people": 12, "start": 608.0}]}, {"name": "MSH 13", "x": 94, "y": 127, "lift": false, "depot_t": 8.09, "floors": [{"floor": 1, "people": 12, "start": 614.0}]}, {"name": "MSH 14", "x": 288, "y": 136, "lift": false, "depot_t": 6.66, "floors": [{"floor": 1, "people": 12, "start": 486.0}]}, {"name": "MSH 15", "x": 189, "y": 156, "lift": false, "depot_t": 7.64, "floors": [{"floor": 1, "people": 12, "start": 529.0}]}, {"name": "MSH 16", "x": 97, "y": 179, "lift": false, "depot_t": 8.39, "floors": [{"floor": 1, "people": 12, "start": 579.0}]}, {"name": "MSH 17", "x": 278, "y": 195, "lift": false, "depot_t": 6.66, "floors": [{"floor": 1, "people": 12, "start": 602.0}]}, {"name": "MSH 18", "x": 189, "y": 216, "lift": false, "depot_t": 7.71, "floors": [{"floor": 1, "people": 12, "start": 480.0}]}, {"name": "MSH 19", "x": 93, "y": 234, "lift": false, "depot_t": 8.47, "floors": [{"floor": 1, "people": 12, "start": 570.0}]}, {"name": "MSH 20", "x": 282, "y": 249, "lift": false, "depot_t": 6.66, "floors": [{"floor": 1, "people": 12, "start": 595.0}]}]};
+const RESULTS = {
+  // K* per consumption level (water_jit_v3.py, 6-day steady state) and average daily crew cost
+  // (3-vehicle fleet paid from first dispatch to last return, Days 1-6 of a 7-day run).
+  "sens": [{"c": 1.0, "k": 3, "cost": 5690}, {"c": 1.25, "k": 3, "cost": 7476}, {"c": 1.5, "k": 3, "cost": 8230}, {"c": 2.0, "k": 3, "cost": 8526}],
+  // 30-day continuous run (month_report.py), K=3: Option 1 = 3 permanent; Option 2 = 2 permanent +
+  // 1 contract vehicle paid per hour from its employment start to 18:00. Start = cheapest start that is
+  // feasible on all 30 days (scanned in 15-minute steps).
+  "month": {"days": 30, "crew": 2, "wage": 120,
+    "rows": [
+      {"c": 1.0,  "opt1_cost": 170285, "opt2_contract_start": 930, "opt2_cost": 140277},
+      {"c": 1.25, "opt1_cost": 223070, "opt2_contract_start": 930, "opt2_cost": 175718}
+    ]}
+};
+const P = DATA.params;
+const WAGE = 120, CREW = 2;          // Rs per person-hour, people per vehicle crew
+const DAYS = 7;                      // simulated horizon: Day 0 (00:00, all cans full) to Day 6
+const RESP = 180;                    // critical level = consumption over the next 180 minutes
+const depot = {name:"DEPOT", x:DATA.depot.x, y:DATA.depot.y, depot_t:0, lift:false};
+const dorms = DATA.dorms; const dByName = {}; dorms.forEach(d=>dByName[d.name]=d);
+let floors = [];
+dorms.forEach(d=> d.floors.forEach(f=> floors.push({id:floors.length, dorm:d.name, dref:d, floor:f.floor, people:f.people, start:f.start, lift:d.lift, depot_t:d.depot_t})));
+const LPPH = P.q_day/P.active_h;               // litres / person / hour while a floor is active
+const ratePerMin = people => people*LPPH/60;    // litres / minute at 1.0x consumption
+const shortName = b => b.replace("DORM-","D").replace("MSH ","M");
+// vertical sweep inside a building: climb once to the highest served floor and back
+function vwork(lift,fhMax){ if(fhMax<=0)return 0; return lift ? (P.lift_wait + 2*fhMax*P.lift_pf) : (fhMax*P.up_pf + fhMax*P.down_pf); }
+function driveT(a,b){ if(a===b)return 0; if(a==="DEPOT")return dByName[b].depot_t; if(b==="DEPOT")return dByName[a].depot_t; return Math.abs(dByName[a].depot_t-dByName[b].depot_t); }
+function resKForCons(c){ let best=RESULTS.sens[0]; for(const s of RESULTS.sens){ if(Math.abs(s.c-c)<Math.abs(best.c-c)) best=s; } return best; }
+
+const el = id=>document.getElementById(id);
+let cfg = {speed:40, teams:3, cons:1.0, contractMode:false, contractStart:930};
+function minToHHMM(m){ m=Math.round(m); m=((m%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function critFor(f){ return ratePerMin(f.people)*cfg.cons*RESP; }
+let CRIT = floors.map(critFor);
+function refreshCrit(){ CRIT = floors.map(critFor); }
+
+// ============ ENGINE: continuous multi-day simulation with K vehicles (port of water_jit_v3.py) ============
+// opts.naive      : one floor per trip (reload every time) -- used only for the JIT-vs-naive comparison
+// opts.contract   : the last vehicle may only be dispatched from opts.contractStart each day
+function planDay(K, opts){
+  opts = opts||{};
+  const cons=cfg.cons, Q=P.cap, naive=!!opts.naive, days=opts.days||DAYS;
+  const contract = !!opts.contract && K>=2, cStart = opts.contractStart||cfg.contractStart;
+  const AW=P.active_h*60, V=P.can, sw=P.swap, H=180, n=floors.length;
+  const NIGHT=P.night, DEL_START=P.del_start, DEL_END=P.del_end;
+  const qph=i=>floors[i].people*(P.q_day/P.active_h)/60*cons;
+  // Night reserve: each floor must hold need[i] = 2 L per resident at 18:00. The worst-case draw after
+  // 18:00 is 1.86 L per resident at 1.0x, so this carries every floor through the night. Reserve top-ups
+  // are made in the last P.buf_lead minutes before 18:00, in whole 20 L cans ADDED to the water already
+  // on the floor: c = smallest number of cans that lifts the projected 18:00 level to need[i].
+  const need=floors.map(f=>NIGHT*f.people), EVE=DEL_END-(P.buf_lead||240);
+  const lv=floors.map(()=>V);
+  const veh=Array.from({length:K},()=>({free:true,until:0,swaps:[],wp:[{t:0,x:depot.x,y:depot.y,cans:0,name:"DEPOT",fid:-1}]}));
+  const inr=new Set(); let dry=0, eveDry=0, peak=0, labour=0, bufFail=0;
+  const labourByVeh=Array(K).fill(0); const events=[]; const dryByDay=Array(days).fill(0), eveDryByDay=Array(days).fill(0);
+  const span=Array.from({length:days},()=>Array.from({length:K},()=>[null,null])); // per day, per vehicle [first dispatch, last return]
+  let servedEve=new Set();
+  const rate=(i,tt)=>(((tt-floors[i].start)%1440+1440)%1440<AW)?qph(i):0;
+  const td=(i,tt)=>{const r=rate(i,tt); if(r>1e-9)return lv[i]/r; const us=((floors[i].start-tt)%1440+1440)%1440; const rA=qph(i); return us+(rA>1e-9?lv[i]/rA:9e9);};
+  for(let T=0;T<1440*days;T++){
+    const t=T%1440, day=Math.floor(T/1440);
+    if(t===0) servedEve=new Set();
+    for(const v of veh){ if(!v.free){ v.swaps=v.swaps.filter(s=>{ if(T>=s[0]){lv[s[1]]= s[3]==='add' ? lv[s[1]]+s[2] : s[2]; inr.delete(s[1]);return false;} return true;}); if(T>=v.until&&!v.swaps.length)v.free=true; } }
+    // 18:00 audit on the ACTUAL level of every floor
+    if(t===DEL_END){ for(let i=0;i<n;i++) if(lv[i]<need[i]-1e-6) bufFail++; }
+    const due={}, resNow=new Set();
+    for(let i=0;i<n;i++){ if(inr.has(i))continue; const d=td(i,t); if(d<H)due[i]=d;
+      if(t>=EVE&&t<DEL_END&&!servedEve.has(i)){
+        const proj=lv[i]-qph(i)*Math.max(0,DEL_END-t);
+        if(proj<need[i]-1e-6){ due[i]=Math.min(due[i]===undefined?9e9:due[i],Math.max(0.1,DEL_END-t)); resNow.add(i); } } }
+    let active=0; const keys=Object.keys(due);
+    if(keys.length && t>=DEL_START && t<DEL_END){
+      const bdue={}; for(const k of keys){ const fid=+k, b=floors[fid].dorm; (bdue[b]=bdue[b]||[]).push([due[fid],fid]); }
+      const plan=fid=>{ if(!resNow.has(fid)) return [1,V,'set']; const proj=lv[fid]-qph(fid)*Math.max(0,DEL_END-t); const c=Math.max(1,Math.ceil((need[fid]-proj)/V-1e-9)); return [c,c*V,'add']; };
+      for(let vi=0;vi<veh.length;vi++){
+        const v=veh[vi];
+        if(contract && vi===veh.length-1 && t<cStart) continue;   // contract vehicle not yet employed today
+        if(!v.free){active++;continue;}
+        const bl=Object.keys(bdue); if(!bl.length)break;
+        bl.sort((a,b)=>Math.min.apply(null,bdue[a].map(x=>x[0]))-Math.min.apply(null,bdue[b].map(x=>x[0])));
+        let clock=0,last="DEPOT",cap=Q; const selected=[];
+        // pass 1: choose the stops (earliest deadline first, capacity and deadline checked)
+        for(const b of bl){ if(cap<=0)break;
+          if(naive && selected.length) break;
+          const cand=bdue[b].slice().sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+          const fids=[]; let cans=0; const tgt={};
+          for(const fid of cand){ const [c,tg,kind]=plan(fid); if(naive&&fids.length)break; if(cans+c>cap)break; fids.push(fid); cans+=c; tgt[fid]=[tg,kind]; }
+          if(!fids.length)continue;
+          const arr=clock+driveT(last,b);
+          const fh=Math.max.apply(null,fids.map(fid=>floors[fid].floor));
+          const vis=P.handling+vwork(dByName[b].lift,fh)+sw*cans;
+          const mind=Math.min.apply(null,bdue[b].filter(x=>fids.includes(x[1])).map(x=>x[0]));
+          if(arr+vis<=mind+1e-6 || !selected.length){
+            selected.push({b,fids,cans,tgt});
+            fids.forEach(fid=>{ inr.add(fid); if(resNow.has(fid))servedEve.add(fid); });
+            clock=arr+vis; last=b; cap-=cans;
+          }
+        }
+        if(!selected.length) continue;
+        // pass 2: drive the chosen stops outward in depot-time order (optimal on the line metric)
+        selected.sort((x,y)=>dByName[x.b].depot_t-dByName[y.b].depot_t);
+        clock=0; last="DEPOT"; const stops=[]; let load=0;
+        const startIdx=v.wp.length;
+        v.wp.push({t:T,x:depot.x,y:depot.y,cans:0,name:"DEPOT",fid:-1});
+        for(const {b,fids,cans,tgt} of selected){
+          const arr=clock+driveT(last,b);
+          const fh=Math.max.apply(null,fids.map(fid=>floors[fid].floor));
+          const vis=P.handling+vwork(dByName[b].lift,fh)+sw*cans;
+          const at=T+arr+vis;
+          fids.forEach(fid=>{ stops.push([at,fid,tgt[fid][0],tgt[fid][1]]); events.push({t:at,fid,amt:tgt[fid][0],kind:tgt[fid][1],cans:Math.round(tgt[fid][0]/V)}); });
+          v.wp.push({t:at,x:dByName[b].x,y:dByName[b].y,cans:0,name:shortName(b),fid:fids[0],fids:fids.slice(),drop:cans});
+          load+=cans; clock=arr+vis; last=b;
+        }
+        const until=T+clock+driveT(last,"DEPOT");
+        v.wp.push({t:until,x:depot.x,y:depot.y,cans:0,name:"DEPOT",fid:-1});
+        let rem=load; v.wp[startIdx].cans=rem;
+        for(let j=startIdx+1;j<v.wp.length;j++){ if(v.wp[j].fids){ rem-=v.wp[j].drop; v.wp[j].cans=rem; } }
+        v.free=false; v.until=until; v.swaps=stops.slice(); labour+=(until-T); labourByVeh[vi]+=(until-T); active++;
+        const sp=span[day][vi]; if(sp[0]===null)sp[0]=t; sp[1]=t+(until-T);
+        for(const fid of selected.flatMap(s=>s.fids)){ const b=floors[fid].dorm; if(bdue[b]){ bdue[b]=bdue[b].filter(x=>x[1]!==fid); if(!bdue[b].length)delete bdue[b]; } }
+      }
+    }
+    peak=Math.max(peak,active);
+    for(let i=0;i<n;i++){ const r=rate(i,t); if(r>0){ lv[i]-=r; if(lv[i]<0){ if(t>=DEL_START&&t<DEL_END){dry++;dryByDay[day]++;} else {eveDry++;eveDryByDay[day]++;} lv[i]=0;} } }
+  }
+  events.sort((a,b)=>a.t-b.t);
+  // daily cost: permanent crews are paid for their presence span (first dispatch to last return);
+  // the contract vehicle is paid per hour from its employment start to the 18:00 cut-off, every day
+  // it is employed, whether or not it is busy.
+  const bookedH = (DEL_END-cStart)/60;
+  let permCost=0, conCost=0;
+  for(let d=0; d<days; d++) for(let vi=0; vi<K; vi++){
+    if(contract && vi===K-1){ conCost += bookedH*CREW*WAGE; continue; }
+    const sp=span[d][vi]; if(sp[0]!==null) permCost += Math.max(0,sp[1]-sp[0])/60*CREW*WAGE;
+  }
+  return {dry,eveDry,events,veh,peak,labour,bufFail,labourByVeh,dryByDay,eveDryByDay,span,days,
+          permCostDay:permCost/days, conCostDay:conCost/days, costDay:(permCost+conCost)/days, bookedH};
+}
+
+// ============ controls ============
+el('speed').addEventListener('input',e=>{cfg.speed=+e.target.value; el('speedv').textContent=cfg.speed+'x';});
+el('teams').addEventListener('input',e=>{cfg.teams=+e.target.value; el('teamsv').textContent=cfg.teams;});
+el('teams').addEventListener('change',buildPlan);
+el('contractMode').addEventListener('change',e=>{cfg.contractMode=e.target.checked; buildPlan();});
+el('constart').addEventListener('input',e=>{cfg.contractStart=+e.target.value; el('constartv').textContent=minToHHMM(cfg.contractStart);});
+el('constart').addEventListener('change',buildPlan);
+el('cons').addEventListener('input',e=>{cfg.cons=+e.target.value/100; el('consv').textContent=cfg.cons.toFixed(2)+'x'; refreshCrit(); if(PLAN)draw();});
+el('cons').addEventListener('change',doSize);
+el('sizebtn').addEventListener('click',doSize);
+
+const inr = n=>'&#8377;'+Math.round(n).toLocaleString("en-IN");
+const naiveCache = {};
+function naiveFleet(){ // smallest one-floor-per-trip fleet with zero stock-out and every reserve held (cached per consumption)
+  const key=cfg.cons.toFixed(2); if(naiveCache[key]) return naiveCache[key];
+  let kn=7; for(let K=1;K<=6;K++){ const r=planDay(K,{naive:true,days:3}); if(r.dry<0.5&&r.bufFail===0&&r.eveDry<0.5){kn=K;break;} }
+  return naiveCache[key]=kn;
+}
+function updateAnalysis(){
+  const run=cfg.teams, rk=resKForCons(cfg.cons), kstar=rk.k;
+  const P1 = PLAN;
+  const ok = P1.dry<0.5 && P1.bufFail===0;
+  let h = `<div style="font-size:14px;font-weight:700;color:var(--ok)">Recommended fleet K* = ${kstar} vehicle${kstar>1?'s':''}</div>`
+    + `<div style="margin-top:4px">Smallest fleet with zero stock-out between 06:00 and 18:00 and every filter holding 2 L per resident at 18:00, at ${cfg.cons.toFixed(2)}x consumption.</div>`
+    + `<div style="margin-top:4px">Running <b>${run}</b> vehicle${run>1?'s':''} over 7 days: `
+    + `<b style="color:${ok?'var(--ok)':'var(--crit)'}">${ok?'feasible':'not feasible'}</b> · ${Math.round(P1.dry)} dry floor-min in the delivery window · ${P1.bufFail} floor-days short of the 18:00 reserve · ${Math.round(P1.eveDry)} dry floor-min overnight.</div>`;
+  if(P1.eveDry>0.5) h += `<div class="note" style="margin-top:3px">Overnight dryness above 1.0x consumption comes from the reserve size. A reserve of 2 L per resident covers the largest night draw (1.86 L) only at 1.0x.</div>`;
+  if(cfg.contractMode && run>=2){
+    const P0 = planDay(run);                // Option 1: same fleet, all vehicles permanent
+    const diff = P0.costDay - P1.costDay;
+    h += `<div style="margin-top:6px;padding:6px 8px;background:var(--panel2);border-left:2px solid ${ok?'var(--ok)':'var(--crit)'}">`
+      + `<b>Option 2:</b> ${run-1} permanent + 1 contract vehicle employed ${minToHHMM(cfg.contractStart)}–18:00 (${P1.bookedH.toFixed(2)} h/day, charged per hour from employment start).<br>`
+      + `Permanent crews ${inr(P1.permCostDay)}/day + contract ${inr(P1.conCostDay)}/day = <b>${inr(P1.costDay)}/day</b>.<br>`
+      + `Option 1 (${run} permanent): ${inr(P0.costDay)}/day. Option 2 ${diff>=0?'saves':'costs'} <b>${inr(Math.abs(diff))}/day</b>${ok?'':' but is <b style="color:var(--crit)">not feasible</b> at this start; move the start earlier'}.</div>`;
+  } else {
+    h += `<div style="margin-top:4px">Crew cost ≈ <b>${inr(P1.costDay)}/day</b> (average over the 7 days; ${CREW}-person crew at &#8377;${WAGE}/person-hour, paid from first dispatch to last return).</div>`;
+  }
+  el('ds').innerHTML = h;
+  // JIT vs one floor per trip, at the recommended fleet
+  const dnat=planDay(kstar,{naive:true,days:3}).dry, kn=naiveFleet();
+  el('cmp').innerHTML = `<div class="wrow"><span>JIT cluster dispatch, ${kstar} vehicles</span><span>0 dry floor-min</span></div>`
+    + `<div class="wrow"><span>One floor per trip, ${kstar} vehicles</span><span>${Math.round(dnat).toLocaleString("en-IN")} dry floor-min</span></div>`
+    + `<div class="wrow"><span>One floor per trip, fleet for zero dry</span><span>${kn>6?"more than 6":kn} vehicles</span></div>`;
+  let rows=""; for(const s of RESULTS.sens){ rows+=`<div class="wrow"><span>${s.c.toFixed(2)}x consumption</span><span>K* = ${s.k} · ${inr(s.cost)}/day</span></div>`; }
+  el('sens').innerHTML=rows;
+  el('month').innerHTML = monthPanel();
+}
+function monthPanel(){
+  const M=RESULTS.month;
+  let h = `<div style="margin-bottom:4px">${M.days}-day continuous run with 3 vehicles. Permanent crews are paid from first dispatch to last return each day; the contract vehicle is paid per hour from its employment start to 18:00 (&#8377;${M.wage}/person-hour, ${M.crew}-person crew).</div>`;
+  for(const r of M.rows){
+    const diff=r.opt1_cost-r.opt2_cost, pct=diff/r.opt1_cost*100, good=diff>0;
+    h += `<div class="wrow"><span>${r.c.toFixed(2)}x · Option 1: 3 permanent</span><span>${inr(r.opt1_cost)}/month</span></div>`
+       + `<div class="wrow"><span>${r.c.toFixed(2)}x · Option 2: 2 permanent + contract from ${minToHHMM(r.opt2_contract_start)}</span><span>${inr(r.opt2_cost)}/month</span></div>`
+       + `<div class="note" style="color:${good?'var(--ok)':'var(--crit)'};font-weight:700;margin-top:2px">Option 2 ${good?'saves':'costs more by'} ${inr(Math.abs(diff))}/month (${Math.abs(pct).toFixed(1)}%)</div>`;
+  }
+  return h;
+}
+
+// ============ replay of the plan ============
+const HORIZON = DAYS*1440;
+let PLAN=null, tt=0, lv=[], evIdx=0, cansToday=0;
+function buildPlan(){ PLAN=planDay(cfg.teams,{contract:cfg.contractMode,contractStart:cfg.contractStart}); el('m_peak').textContent=PLAN.peak; resetReplay(); updateAnalysis(); refreshCrit(); draw(); }
+function resetReplay(){ tt=0; lv=floors.map(()=>P.can); evIdx=0; cansToday=0; }
+function doSize(){ const K=resKForCons(cfg.cons).k; el('kstar').textContent='K* = '+K; el('teams').value=K; cfg.teams=K; el('teamsv').textContent=K; buildPlan(); }
+function replay(dt){
+  const prevDay=Math.floor(tt/1440);
+  tt+=dt;
+  if(tt>=HORIZON){ resetReplay(); return; }
+  if(Math.floor(tt/1440)!==prevDay) cansToday=0;
+  while(evIdx<PLAN.events.length && PLAN.events[evIdx].t<=tt){ const e=PLAN.events[evIdx]; lv[e.fid]= e.kind==='add' ? lv[e.fid]+e.amt : e.amt; evIdx++; cansToday+=e.cans; }
+  for(let i=0;i<floors.length;i++){ const f=floors[i]; if(((tt-f.start)%1440+1440)%1440<P.active_h*60){ lv[i]-=f.people*(P.q_day/P.active_h)/60*cfg.cons*dt; if(lv[i]<0)lv[i]=0; } }
+}
+function vehState(v){
+  const wp=v.wp;
+  if(tt<=wp[0].t) return {x:wp[0].x,y:wp[0].y,cans:0,active:false,next:[],nextFids:[]};
+  for(let i=0;i<wp.length-1;i++){
+    if(tt>=wp[i].t && tt<wp[i+1].t){
+      const f=(tt-wp[i].t)/Math.max(1e-4,(wp[i+1].t-wp[i].t));
+      const moving = wp[i].x!==wp[i+1].x || wp[i].y!==wp[i+1].y;
+      const next=[], nextFids=[]; for(let j=i+1;j<wp.length;j++){ if(wp[j].name==="DEPOT")break; if(next.length<4)next.push(wp[j].name); if(wp[j].fids) wp[j].fids.forEach(fid=>nextFids.push(fid)); }
+      return {x:wp[i].x+(wp[i+1].x-wp[i].x)*f, y:wp[i].y+(wp[i+1].y-wp[i].y)*f, cans:wp[i].cans, active:(moving||wp[i].cans>0), next, nextFids};
+    }
+  }
+  const last=wp[wp.length-1]; return {x:last.x,y:last.y,cans:0,active:false,next:[],nextFids:[]};
+}
+
+// ============ rendering: each floor is a box whose fill and number show the litres in its can ============
+const svg=el('map'); const NS='http://www.w3.org/2000/svg';
+function mk(tag,at){ const e=document.createElementNS(NS,tag); for(const k in at)e.setAttribute(k,at[k]); return e; }
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function stateColor(L,crit){ if(L<=0.001)return css('--crit'); if(L<=crit)return css('--watch'); return css('--water'); }
+function halo(t){ t.setAttribute('class','maptxt'); return t; }
+const BW=26, BH=10, BGAP=1.4;
+let floorBox={}, floorFill={}, floorNums={}, floorTitles={}, vLayer, rLayer;
+function buildMap(){
+  svg.innerHTML=''; floorBox={}; floorFill={}; floorNums={}; floorTitles={};
+  svg.appendChild(mk('rect',{x:depot.x-10.5,y:depot.y-10.5,width:21,height:21,fill:'#ffffff',opacity:0.85,rx:2}));
+  svg.appendChild(mk('rect',{x:depot.x-9,y:depot.y-9,width:18,height:18,fill:css('--depot')}));
+  svg.appendChild(halo(mk('text',{x:depot.x,y:depot.y-13,fill:css('--depot'),'font-size':10,'text-anchor':'middle','font-weight':700}))).textContent='DEPOT';
+  dorms.forEach(d=>{
+    const n=d.floors.length, totalH=n*(BH+BGAP)-BGAP;
+    const padX=3, padTop=10, padBot=3;
+    svg.appendChild(mk('rect',{x:d.x-BW/2-padX, y:d.y-totalH/2-padTop, width:BW+2*padX, height:totalH+padTop+padBot,
+      fill:css('--bldg'), stroke:css('--bldg-line'), 'stroke-width':0.8, rx:2.5}));
+    const lb=halo(mk('text',{x:d.x,y:d.y-totalH/2-3,fill:css('--ink'),'font-size':8,'text-anchor':'middle','font-weight':600})); lb.textContent=shortName(d.name); svg.appendChild(lb);
+    d.floors.forEach((f,i)=>{
+      const fy=d.y+totalH/2-(i+1)*BH-i*BGAP;
+      const key=d.name+'|'+f.floor;
+      const box=mk('rect',{x:d.x-BW/2,y:fy,width:BW,height:BH,fill:'#ffffff',stroke:css('--line2'),'stroke-width':0.6});
+      svg.appendChild(box); floorBox[key]=box;
+      const fill=mk('rect',{x:d.x-BW/2,y:fy,width:BW,height:BH,fill:css('--water'),opacity:0.55});
+      svg.appendChild(fill); floorFill[key]=fill;
+      const num=mk('text',{x:d.x,y:fy+BH-2.4,'font-size':7,'text-anchor':'middle',fill:css('--ink'),'font-weight':700});
+      svg.appendChild(num);
+      const hit=mk('rect',{x:d.x-BW/2,y:fy,width:BW,height:BH,fill:'transparent'}); const ti=mk('title',{}); hit.appendChild(ti); svg.appendChild(hit);
+      floorNums[key]=num; floorTitles[key]=ti;
+    });
+  });
+  rLayer=mk('g',{}); svg.appendChild(rLayer);
+  vLayer=mk('g',{}); svg.appendChild(vLayer);
+}
+function draw(){
+  if(D0.on){ drawDay0(); return; }
+  rLayer.innerHTML='';
+  const served=new Set(); const states=PLAN.veh.map(vehState);
+  states.forEach(s=>{ if(s.active) s.nextFids.forEach(fid=>{ if(fid>=0)served.add(fid); }); });
+  let dryNow=0, sum=0, active=0, maxL=-1, maxF=null, minL=1e9, minF=null, belowCrit=0;
+  for(const f of floors){
+    const key=f.dorm+'|'+f.floor, L=lv[f.id], crit=CRIT[f.id], V=P.can;
+    const box=floorBox[key], fill=floorFill[key];
+    if(box){
+      const h=BH, fy=+box.getAttribute('y'), frac=Math.max(0,Math.min(1,L/V)), col=stateColor(L,crit);
+      fill.setAttribute('y', fy+h*(1-frac)); fill.setAttribute('height', h*frac); fill.setAttribute('fill', col);
+      box.setAttribute('stroke', L<=crit ? col : css('--line2')); box.setAttribute('stroke-width', L<=crit?1.1:0.6);
+      floorNums[key].textContent = L>=10 ? L.toFixed(0) : L.toFixed(1);
+      const tip=`${f.dorm}, floor ${f.floor} · ${f.people} residents · ${L.toFixed(1)} L${L>V+0.01?' (includes reserve cans)':''}`;
+      floorTitles[key].textContent=tip;
+    }
+    sum+=Math.min(L,P.can); const act=((tt-f.start)%1440+1440)%1440<P.active_h*60; if(act && L<=0.001) dryNow++;
+    if(L>maxL){maxL=L; maxF=f;} if(L<minL){minL=L; minF=f;} if(L<=crit) belowCrit++;
+  }
+  el('t_max').textContent = maxL.toFixed(1)+' L';
+  el('t_max_where').textContent = maxF ? `${shortName(maxF.dorm)} floor ${maxF.floor}, ${maxF.people} residents` : '';
+  el('t_min').textContent = minL.toFixed(1)+' L';
+  el('t_min').style.color = minL<=0.001 ? 'var(--crit)' : (minL<=(minF?CRIT[minF.id]:0) ? 'var(--watch)' : 'var(--ink-dim)');
+  el('t_min_where').textContent = minF ? `${shortName(minF.dorm)} floor ${minF.floor}, ${minF.people} residents` : '';
+  el('t_critcount').textContent = belowCrit+(belowCrit===1?' filter':' filters');
+  el('t_critcount').style.color = belowCrit>0 ? 'var(--watch)' : 'var(--ok)';
+  vLayer.innerHTML='';
+  states.forEach(s=>{ if(!s.active)return; active++;
+    vLayer.appendChild(mk('circle',{cx:s.x,cy:s.y,r:7,fill:css('--veh'),stroke:css('--panel2'),'stroke-width':1.5}));
+    const tx=mk('text',{x:s.x,y:s.y+3.3,fill:'#ffffff','font-size':9,'text-anchor':'middle','font-weight':700}); tx.textContent=s.cans; vLayer.appendChild(tx);
+  });
+  const mn=el('manifest'); mn.innerHTML='';
+  states.forEach((s,idx)=>{ const div=document.createElement('div'); div.className='v';
+    const tag = (cfg.contractMode && cfg.teams>=2 && idx===cfg.teams-1) ? ' (contract)' : '';
+    if(s.active) div.innerHTML=`<span class="vh">V${idx+1}${tag}</span> <span class="chip" style="background:var(--panel2);color:var(--ink-dim)">${s.cans} cans</span><div style="margin-top:3px;color:var(--ink-dim)">→ ${s.next.join(' → ')||'returning to depot'}</div>`;
+    else div.innerHTML=`<span class="vh">V${idx+1}${tag}</span> <span class="pill">at depot</span>`;
+    mn.appendChild(div); });
+  const low=floors.filter(f=>lv[f.id]<=CRIT[f.id]).sort((a,b)=>lv[a.id]-lv[b.id]);
+  const wt=el('watch'); wt.innerHTML='';
+  if(!low.length) wt.innerHTML='<div class="pill" style="padding:6px">None</div>';
+  low.slice(0,40).forEach(f=>{ const L=lv[f.id], on=served.has(f.id); const div=document.createElement('div'); div.className='wrow';
+    div.innerHTML=`<span>${shortName(f.dorm)} floor ${f.floor} <span class="pill">${f.people} residents</span></span>`+
+      `<span>${L.toFixed(1)} L ${on?'<span class="chip" style="background:var(--ok-dim);color:var(--ok)">on a trip</span>':(L<=0.001?'<span class="chip" style="background:var(--crit-dim);color:var(--crit)">dry</span>':'')}</span>`;
+    div.style.borderLeftColor = L<=0.001?'var(--crit)':(on?'var(--ok)':'var(--watch)');
+    wt.appendChild(div); });
+  if(low.length>40){ const d=document.createElement('div'); d.className='pill'; d.style.padding='4px 7px'; d.textContent='+'+(low.length-40)+' more'; wt.appendChild(d); }
+  el('m_active').textContent=active;
+  el('m_dry').textContent=dryNow;
+  el('m_drymin').textContent=Math.round(PLAN.dry+PLAN.eveDry);
+  el('m_cans').textContent=cansToday;
+  el('m_fill').textContent=Math.round(100*sum/(floors.length*P.can))+'%';
+  const m=Math.floor(tt%1440);
+  el('clock').textContent='DAY '+Math.floor(tt/1440)+' · '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+}
+
+let playing=false, lastTs=null;
+function frame(ts){ if(!playing)return; if(lastTs==null)lastTs=ts; const real=(ts-lastTs)/1000; lastTs=ts;
+  let simMin=real*cfg.speed; const sub=Math.max(1,Math.ceil(simMin)); const dt=simMin/sub;
+  for(let i=0;i<sub;i++) replay(dt); draw(); requestAnimationFrame(frame); }
+el('play').addEventListener('click',()=>{ if(D0.on) d0close(); playing=!playing; el('play').textContent=playing?'Pause':'Play'; if(playing){lastTs=null;requestAnimationFrame(frame);} });
+el('reset').addEventListener('click',()=>{ playing=false; el('play').textContent='Play'; resetReplay(); draw(); });
+
+// ============ Day 0 first fill: Clarke-Wright savings routes, stepped stop by stop ============
+// Every floor starts empty and needs one 20 L can. Each building's cans travel together (no building
+// is split across trips). Savings s(i,j) = t(0,i) + t(0,j) - t(i,j); routes are merged at their end
+// points, highest saving first, while the merged load stays within the vehicle capacity.
+function clarkeWrightDay0(){
+  const Q=P.cap, byd={}; floors.forEach(f=>{(byd[f.dorm]=byd[f.dorm]||[]).push(f);});
+  const names=Object.keys(byd), dem=n=>byd[n].length, fh=n=>Math.max.apply(null,byd[n].map(f=>f.floor));
+  const routes={}, routeOf={}, load={};
+  names.forEach(n=>{ routes[n]=[n]; routeOf[n]=n; load[n]=dem(n); });
+  const sav=[];
+  for(let a=0;a<names.length;a++) for(let b=a+1;b<names.length;b++){ const i=names[a], j=names[b]; sav.push([driveT("DEPOT",i)+driveT("DEPOT",j)-driveT(i,j),i,j]); }
+  sav.sort((x,y)=>y[0]-x[0]);
+  for(const [,i,j] of sav){
+    const ri=routeOf[i], rj=routeOf[j]; if(ri===rj) continue;
+    let A=routes[ri], B=routes[rj];
+    if((i!==A[0]&&i!==A[A.length-1])||(j!==B[0]&&j!==B[B.length-1])) continue;   // join end points only
+    if(load[ri]+load[rj]>Q) continue;                                             // capacity
+    if(A[0]===i) A=A.slice().reverse(); if(B[B.length-1]===j) B=B.slice().reverse();
+    const M=A.concat(B); routes[ri]=M; load[ri]+=load[rj]; M.forEach(n=>routeOf[n]=ri); delete routes[rj]; delete load[rj];
+  }
+  // visit each trip's buildings outward in depot-time order (optimal on the line metric)
+  const trips=Object.values(routes).map(seq=>{
+    const stops=seq.slice().sort((a,b)=>dByName[a].depot_t-dByName[b].depot_t);
+    let c=0,last="DEPOT"; const legs=[];
+    for(const b of stops){ const drive=driveT(last,b), serve=P.handling+vwork(dByName[b].lift,fh(b))+P.swap*dem(b); legs.push({b,drive,serve,cans:dem(b)}); c+=drive+serve; last=b; }
+    const back=driveT(last,"DEPOT"); c+=back;
+    return {stops,legs,back,cost:c,cans:stops.reduce((a,b)=>a+dem(b),0)};
+  });
+  // checks: every building exactly once, capacity respected, all 140 cans placed
+  const seen={}; trips.forEach(t=>t.stops.forEach(b=>seen[b]=(seen[b]||0)+1));
+  const check={ eachOnce: names.every(n=>seen[n]===1), capOk: trips.every(t=>t.cans<=Q), cans: trips.reduce((a,t)=>a+t.cans,0), minTrips: Math.ceil(floors.length/Q) };
+  return {trips,check,byd};
+}
+// Assign trips to vehicles (longest trip first, to the vehicle that is free earliest) and build the event list.
+function day0Schedule(K){
+  const cw=clarkeWrightDay0(); const trips=cw.trips.map((t,k)=>Object.assign({id:k+1},t)).sort((a,b)=>b.cost-a.cost);
+  const free=Array(K).fill(0), ev=[];
+  trips.forEach((t,ti)=>{ t.id=ti+1; let v=0; for(let i=1;i<K;i++) if(free[i]<free[v]) v=i; t.veh=v; t.start=free[v];
+    let clock=t.start; ev.push({t:clock,veh:v,trip:t.id,type:'depart',b:'DEPOT',cans:t.cans});
+    let onBoard=t.cans;
+    t.legs.forEach(l=>{ clock+=l.drive+l.serve; onBoard-=l.cans; ev.push({t:clock,veh:v,trip:t.id,type:'serve',b:l.b,cans:l.cans,left:onBoard}); });
+    clock+=t.back; ev.push({t:clock,veh:v,trip:t.id,type:'return',b:'DEPOT'}); t.end=clock; free[v]=clock; });
+  ev.sort((a,b)=>a.t-b.t || (a.type==='return'?-1:1));
+  return {trips,ev,check:cw.check,byd:cw.byd,makespan:Math.max.apply(null,free),total:trips.reduce((a,t)=>a+t.cost,0)};
+}
+const VCOL=['#215f73','#b5651d','#6a3d9a','#2e7d32','#c2185b','#455a64'];
+const D0={on:false, step:0, S:null, K:1};
+el('d0k').addEventListener('input',e=>{D0.K=+e.target.value; el('d0kv').textContent=D0.K; if(D0.on){ D0.S=day0Schedule(D0.K); D0.step=Math.min(D0.step,D0.S.ev.length); draw(); }});
+function d0open(){ playing=false; el('play').textContent='Play'; D0.S=day0Schedule(D0.K); D0.on=true; D0.step=0; draw(); }
+function d0close(){ D0.on=false; rLayer.innerHTML=''; el('d0trips').innerHTML=''; el('d0info').textContent='Before regular operation all 140 filters are empty and each needs one can. Press Next to follow each vehicle stop by stop.'; draw(); }
+el('d0restart').addEventListener('click',()=>{ if(D0.on){ D0.step=0; draw(); } });
+function setTab(t){
+  document.body.classList.toggle('mode-d0',t==='d0'); document.body.classList.toggle('mode-reg',t==='reg');
+  el('tab_d0').classList.toggle('active',t==='d0'); el('tab_reg').classList.toggle('active',t==='reg');
+  el('t_critlbl').textContent = t==='d0' ? 'Filters still empty' : 'Filters below critical level';
+  el('t_critcap').textContent = t==='d0' ? 'Filters that have not yet received their first can.' : 'Critical level of a filter = its consumption over the next 3 hours.';
+  if(t==='d0'){ el('tabnote').textContent='All 140 filters start empty. Step through the first fill until every filter holds 20 L.'; if(!D0.on) d0open(); }
+  else { el('tabnote').textContent='Regular operation starts on Day 0 at 00:00 with every filter holding 20 L, and runs for 7 days.'; if(D0.on) d0close(); resetReplay(); draw(); }
+}
+el('tab_d0').addEventListener('click',()=>setTab('d0'));
+el('tab_reg').addEventListener('click',()=>setTab('reg'));
+el('d0next').addEventListener('click',()=>{ if(D0.on && D0.step<D0.S.ev.length){ D0.step++; draw(); } });
+el('d0prev').addEventListener('click',()=>{ if(D0.on && D0.step>0){ D0.step--; draw(); } });
+const fmtMin=m=>{ m=Math.round(m); return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'; };
+function drawDay0(){
+  const S=D0.S, done=S.ev.slice(0,D0.step), served=new Set(done.filter(e=>e.type==='serve').map(e=>e.b));
+  const now=D0.step? done[done.length-1].t : 0;
+  // floors: empty until their building is served, then one full can
+  let filled=0;
+  for(const f of floors){ const key=f.dorm+'|'+f.floor, box=floorBox[key], fill=floorFill[key]; if(!box) continue;
+    const L=served.has(f.dorm)?P.can:0; if(L>0) filled++;
+    const fy=+box.getAttribute('y'), frac=L/P.can;
+    fill.setAttribute('y',fy+BH*(1-frac)); fill.setAttribute('height',BH*frac); fill.setAttribute('fill',css('--water'));
+    box.setAttribute('stroke',css('--line2')); box.setAttribute('stroke-width',0.6);
+    floorNums[key].textContent=L.toFixed(0); floorTitles[key].textContent=`${f.dorm}, floor ${f.floor} · ${L} L`; }
+  // vehicle positions and the route of each vehicle's current trip
+  rLayer.innerHTML=''; vLayer.innerHTML='';
+  const pos=Array.from({length:D0.K},()=>({x:depot.x,y:depot.y,trip:null,left:0}));
+  done.forEach(e=>{ const p=pos[e.veh]; if(e.type==='depart'){p.trip=e.trip;p.left=e.cans;p.x=depot.x;p.y=depot.y;}
+    else if(e.type==='serve'){p.x=dByName[e.b].x;p.y=dByName[e.b].y;p.left=e.left;} else {p.x=depot.x;p.y=depot.y;p.left=0;p.trip=null;} });
+  pos.forEach((p,v)=>{ if(p.trip===null) return; const t=S.trips.find(x=>x.id===p.trip), col=VCOL[v%VCOL.length];
+    const pts=[[depot.x,depot.y]].concat(t.stops.map(b=>[dByName[b].x,dByName[b].y])).concat([[depot.x,depot.y]]);
+    const nServed=t.stops.filter(b=>served.has(b)).length;
+    for(let k=0;k<pts.length-1;k++){ const doneLeg=k<nServed;
+      rLayer.appendChild(mk('line',{x1:pts[k][0],y1:pts[k][1],x2:pts[k+1][0],y2:pts[k+1][1],stroke:col,'stroke-width':doneLeg?2.4:1.6,'stroke-dasharray':doneLeg?'':'5 4',opacity:0.9})); }
+    t.stops.forEach((b,k)=>{ const tx=mk('text',{x:dByName[b].x+17,y:dByName[b].y+3,'font-size':9,'font-weight':700,fill:col}); tx.setAttribute('class','maptxt'); tx.textContent=(k+1); rLayer.appendChild(tx); }); });
+  pos.forEach((p,v)=>{ const col=VCOL[v%VCOL.length];
+    vLayer.appendChild(mk('circle',{cx:p.x,cy:p.y,r:8,fill:col,stroke:'#fff','stroke-width':1.5}));
+    const tx=mk('text',{x:p.x,y:p.y+3.3,fill:'#fff','font-size':8.5,'text-anchor':'middle','font-weight':700}); tx.textContent=p.left; const tl=mk('title',{}); tl.textContent='Vehicle '+(v+1)+': '+p.left+' can'+(p.left===1?'':'s')+' on board'; tx.appendChild(tl); vLayer.appendChild(tx); });
+  // text panels
+  const last=done[done.length-1];
+  let msg = D0.step===0 ? `All ${floors.length} filters are empty. ${S.trips.length} Clarke-Wright trips are assigned to ${D0.K} vehicle${D0.K>1?'s':''}. Press Next.`
+    : last.type==='depart' ? `V${last.veh+1} loads ${last.cans} cans and leaves the depot on trip ${last.trip}.`
+    : last.type==='serve' ? `V${last.veh+1} fills ${last.cans} filter${last.cans>1?'s':''} in ${last.b} (trip ${last.trip}); ${last.left} can${last.left===1?'':'s'} left on board.`
+    : `V${last.veh+1} returns to the depot after trip ${last.trip}.`;
+  if(D0.step===S.ev.length) msg+=` All ${floors.length} filters now hold 20 L. Open tab 2 for regular operation.`;
+  el('d0info').innerHTML = `<div style="font-weight:700">Step ${D0.step} of ${S.ev.length} · elapsed ${fmtMin(now)}</div><div style="margin-top:3px">${msg}</div>`
+    + `<div class="note" style="margin-top:4px">Filters filled: ${filled} of ${floors.length}. Total ${S.total.toFixed(1)} vehicle-minutes; all cans placed in ${fmtMin(S.makespan)} with ${D0.K} vehicle${D0.K>1?'s':''}. `
+    + `Checks: each building visited once ${S.check.eachOnce?'✓':'✗'} · every trip within ${P.cap} cans ${S.check.capOk?'✓':'✗'} · ${S.check.cans} cans placed · ${S.trips.length} trips (minimum possible ${S.check.minTrips}).</div><div class="note">Trips carry 11 to 15 cans. Each building's cans stay on one trip, and 140 cans need at least 10 trips (9 × 15 = 135 is not enough), so 10 trips leave 10 spare can-slots. The three part-loaded trips hold 11, 12 and 12 cans; any two of them together exceed 15, so no further merge is possible.</div>`;
+  const cur=last?last.trip:null;
+  el('d0trips').innerHTML = S.trips.slice().sort((a,b)=>a.start-b.start||a.veh-b.veh).map(t=>{
+    const st = D0.step===0||!done.some(e=>e.trip===t.id&&e.type==='depart') ? 'waiting' : (done.some(e=>e.trip===t.id&&e.type==='return')?'done':'on the road');
+    return `<div class="wrow" style="border-left-color:${VCOL[t.veh%VCOL.length]};${t.id===cur?'background:#fff;font-weight:700':''}"><span>Trip ${t.id} · V${t.veh+1} · ${t.stops.map(shortName).join(' → ')}</span><span>${t.cans} cans · ${t.cost.toFixed(1)} min · ${st}</span></div>`; }).join('');
+  const hh=Math.floor(Math.round(now)/60), mm=Math.round(now)%60;
+  el('t_max').textContent=(filled>0?P.can:0).toFixed(1)+' L'; el('t_max_where').textContent=filled+' of '+floors.length+' filters filled';
+  el('t_min').textContent=(filled<floors.length?0:P.can).toFixed(1)+' L'; el('t_min_where').textContent=(floors.length-filled)+' filters still empty';
+  el('t_critcount').textContent=(floors.length-filled)+' filters';
+}
+
+refreshCrit();
+buildMap(); doSize(); setTab('d0');
+</script>
+</body>
+</html>

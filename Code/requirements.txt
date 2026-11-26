@@ -1,0 +1,5 @@
+numpy
+pandas
+openpyxl
+matplotlib
+pulp>=2.7,<3
